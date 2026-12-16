@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReKit — إطار فحص وتعديل بوابات التطبيقات</title>
+<style>
+  :root{
+    --bg:#0b0f16; --bg2:#111823; --card:#141c28; --card2:#1a2433;
+    --line:#243044; --txt:#e8eef7; --dim:#8b9bb4; --acc:#3b82f6;
+    --acc2:#22d3ee; --ok:#22c55e; --bad:#ef4444; --warn:#f59e0b;
+    --rad:16px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);
+    font-family:"Segoe UI","Cairo",Tahoma,"Noto Naskh Arabic",sans-serif;font-size:15px}
+  body{min-height:100vh;background:
+    radial-gradient(1200px 600px at 80% -10%,rgba(59,130,246,.18),transparent 60%),
+    radial-gradient(900px 500px at 0% 110%,rgba(34,211,238,.12),transparent 60%),var(--bg)}
+  .wrap{max-width:1080px;margin:0 auto;padding:18px 16px 40px}
+
+  /* ---------- header ---------- */
+  header{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+  .logo{width:46px;height:46px;border-radius:14px;flex:0 0 auto;
+    background:linear-gradient(135deg,var(--acc),var(--acc2));
+    display:grid;place-items:center;font-weight:800;font-size:20px;color:#06121f;
+    box-shadow:0 8px 24px rgba(59,130,246,.35)}
+  .htxt h1{margin:0;font-size:20px;font-weight:800;letter-spacing:.2px}
+  .htxt p{margin:2px 0 0;color:var(--dim);font-size:12.5px}
+  .spacer{flex:1}
+  .pills{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .pill{font-size:11.5px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);
+    background:var(--card);color:var(--dim);display:flex;align-items:center;gap:5px;white-space:nowrap}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--bad)}
+  .dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+
+  /* ---------- tabs ---------- */
+  .tabs{display:flex;gap:6px;background:var(--card);padding:6px;border-radius:14px;
+    border:1px solid var(--line);margin-bottom:16px;overflow:auto}
+  .tab{flex:1;min-width:120px;text-align:center;padding:10px 8px;border-radius:10px;
+    cursor:pointer;color:var(--dim);font-weight:600;font-size:13.5px;white-space:nowrap;
+    transition:.18s;user-select:none}
+  .tab:hover{color:var(--txt);background:var(--card2)}
+  .tab.active{background:linear-gradient(135deg,rgba(59,130,246,.9),rgba(34,211,238,.75));
+    color:#06121f;box-shadow:0 6px 18px rgba(59,130,246,.25)}
+
+  /* ---------- cards ---------- */
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--rad);
+    padding:16px;margin-bottom:14px}
+  .card h2{margin:0 0 12px;font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px}
+  .card h2 small{color:var(--dim);font-weight:400;font-size:12px}
+  .page{display:none}.page.active{display:block;animation:fade .25s ease}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  /* ---------- inputs ---------- */
+  label.lbl{display:block;font-size:12.5px;color:var(--dim);margin:0 2px 6px}
+  .row{display:flex;gap:8px;align-items:stretch;margin-bottom:12px}
+  .row.wrap2{flex-wrap:wrap}
+  input[type=text],input[type=number],select{
+    flex:1;min-width:0;background:var(--bg2);border:1px solid var(--line);color:var(--txt);
+    padding:11px 13px;border-radius:11px;font-size:13.5px;font-family:inherit;
+    direction:ltr;text-align:left;transition:.15s}
+  input[type=text]:focus,select:focus{outline:none;border-color:var(--acc);
+    box-shadow:0 0 0 3px rgba(59,130,246,.18)}
+  select{direction:rtl;text-align:right;cursor:pointer}
+  .btn{border:0;border-radius:11px;padding:11px 18px;font-size:13.5px;font-weight:700;
+    font-family:inherit;cursor:pointer;white-space:nowrap;transition:.15s;
+    background:var(--card2);color:var(--txt);border:1px solid var(--line)}
+  .btn:hover{background:#22304a;transform:translateY(-1px)}
+  .btn:active{transform:none}
+  .btn.primary{background:linear-gradient(135deg,var(--acc),#2563eb);color:#fff;border:0;
+    box-shadow:0 8px 20px rgba(37,99,235,.3)}
+  .btn.primary:hover{filter:brightness(1.08)}
+  .btn.ghost{background:transparent}
+  .btn:disabled{opacity:.45;cursor:not-allowed;transform:none;filter:none}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+
+  .hint{font-size:12px;color:var(--dim);line-height:1.7;margin:8px 2px 0}
+  .hint code{background:var(--bg2);border:1px solid var(--line);padding:1px 6px;
+    border-radius:5px;direction:ltr;display:inline-block;font-size:11.5px}
+  .note{border-radius:12px;padding:11px 13px;font-size:12.5px;line-height:1.7;
+    border:1px solid;margin-bottom:12px}
+  .note.warn{background:rgba(245,158,11,.08);border-color:rgba(245,158,11,.35);color:#fcd34d}
+  .note.info{background:rgba(59,130,246,.08);border-color:rgba(59,130,246,.3);color:#93c5fd}
+  .note.bad{background:rgba(239,68,68,.08);border-color:rgba(239,68,68,.35);color:#fca5a5}
+
+  /* ---------- tools ---------- */
+  .tool{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .tool:last-child{border:0}
+  .tool .nm{font-weight:700;font-size:13.5px;min-width:130px}
+  .tool .ds{color:var(--dim);font-size:12px;flex:1;line-height:1.6}
+  .tag{font-size:11px;padding:3px 9px;border-radius:999px;font-weight:700;white-space:nowrap}
+  .tag.ok{background:rgba(34,197,94,.15);color:#4ade80}
+  .tag.bad{background:rgba(239,68,68,.15);color:#f87171}
+
+  /* ---------- findings table ---------- */
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{padding:8px 6px;text-align:right;border-bottom:1px solid var(--line)}
+  th{color:var(--dim);font-weight:600;font-size:11.5px;position:sticky;top:0;background:var(--card)}
+  td code{color:#93c5fd;direction:ltr;display:inline-block}
+  tr:hover td{background:rgba(59,130,246,.05)}
+  .scrollbox{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:12px}
+  input[type=checkbox]{width:17px;height:17px;accent-color:var(--acc);cursor:pointer}
+
+  /* ---------- console ---------- */
+  .console{background:#080c12;border:1px solid var(--line);border-radius:12px;
+    padding:10px 12px;height:250px;overflow:auto;font-family:"Cascadia Mono",Consolas,
+    "Courier New",monospace;font-size:12px;line-height:1.85;direction:rtl}
+  .console .l{white-space:pre-wrap;word-break:break-word}
+  .console .l.ok{color:#4ade80}.console .l.bad{color:#f87171}
+  .console .l.warn{color:#fbbf24}.console .l.step{color:#60a5fa;font-weight:700;margin-top:6px}
+  .console .l.info{color:#cbd5e1}.console .l.dim{color:#7c8ba1}
+  .pbar{height:8px;background:var(--bg2);border-radius:999px;overflow:hidden;margin:10px 0 4px}
+  .pbar > i{display:block;height:100%;width:0%;border-radius:999px;
+    background:linear-gradient(90deg,var(--acc),var(--acc2));transition:width .3s}
+  .pinfo{display:flex;justify-content:space-between;font-size:11.5px;color:var(--dim)}
+  .spin{display:inline-block;width:12px;height:12px;border:2px solid rgba(255,255,255,.25);
+    border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .hidden{display:none!important}
+  .filelink{color:var(--acc2);cursor:pointer;text-decoration:underline;word-break:break-all;
+    direction:ltr;display:inline-block;font-size:12px}
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-thumb{background:#2b3a52;border-radius:9px}
+  ::-webkit-scrollbar-track{background:transparent}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="logo">R</div>
+    <div class="htxt">
+      <h1>ReKit <span style="color:var(--dim);font-size:13px;font-weight:400">v1.1 GUI</span></h1>
+      <p>إطار فحص وتعديل بوابات التطبيقات — أندرويد وويندوز</p>
+    </div>
+    <div class="spacer"></div>
+    <div class="pills" id="pills"></div>
+    <button class="btn ghost" style="padding:8px 12px;font-size:12px" onclick="quitApp()" title="إغلاق الأداة">✕</button>
+  </header>
+
+  <div class="tabs" id="tabs">
+    <div class="tab active" data-p="apk">📱 أندرويد (APK)</div>
+    <div class="tab" data-p="exe">🖥️ ويندوز (EXE)</div>
+    <div class="tab" data-p="dump">🧠 سحب الذاكرة</div>
+    <div class="tab" data-p="tools">🧰 تجهيز الأدوات</div>
+  </div>
+
+  <!-- ================= APK ================= -->
+  <div class="page active" id="p-apk">
+    <div class="note info" id="apk-warn" style="display:none">
+      أدوات الأندرويد مش مكتملة — روح لتاب <b>🧰 تجهيز الأدوات</b> واضغط «تنزيل كل الأدوات» الأول.
+    </div>
+
+    <div class="card">
+      <h2>1 — اختار التطبيق <small>APK / XAPK</small></h2>
+      <label class="lbl">مسار ملف التطبيق</label>
+      <div class="row">
+        <input type="text" id="apk-path" placeholder="C:\Users\...\app.apk" dir="ltr">
+        <button class="btn" onclick="pick('apk-path','ملف التطبيق','تطبيقات أندرويد|*.apk;*.xapk|كل الملفات|*.*')">استعراض…</button>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="btn-scan" onclick="apkScan()">🔍 فحص التطبيق</button>
+        <button class="btn" id="btn-full" onclick="apkFull()">⚡ تعديل كامل + توقيع (ضغطة واحدة)</button>
+      </div>
+      <p class="hint">الفحص بيفك التطبيق ويدوّر على كل نقاط التحقق (لايسنس / اشتراك / لوجين / تفعيل) ويطلّعلك تقرير.
+        التعديل الكامل بيعمل كل حاجة لوحده: فحص → تعديل → إعادة بناء → توقيع → ملف جاهز للتسطيب.</p>
+    </div>
+
+    <div class="card hidden" id="apk-results">
+      <h2>2 — نقاط الفتح اللي اتلقت <small id="apk-count"></small></h2>
+      <div class="scrollbox">
+        <table>
+          <thead><tr>
+            <th style="width:34px"><input type="checkbox" id="chk-all" checked onchange="toggleAll(this)"></th>
+            <th style="width:36px">#</th><th>الكلاس</th><th>الميثود</th><th style="width:90px">الإجراء</th>
+          </tr></thead>
+          <tbody id="apk-tbody"></tbody>
+        </table>
+      </div>
+      <div class="actions" style="margin-top:12px">
+        <button class="btn primary" onclick="apkPatchSelected()">✅ طبّق المختار وابنِ النسخة</button>
+        <button class="btn" onclick="openPath(APK.report)">📄 افتح التقرير</button>
+        <button class="btn ghost" onclick="openPath(APK.workdir)">📁 مجلد الشغل</button>
+      </div>
+    </div>
+
+    <div class="card hidden" id="apk-done">
+      <h2>3 — النسخة الجاهزة 🎉</h2>
+      <p class="hint" style="margin-bottom:10px">الملف الموقّع جاهز — انقله للموبايل وسطّبه (فعّل «تسطيب من مصادر غير معروفة»).</p>
+      <div id="apk-out-path"></div>
+    </div>
+  </div>
+
+  <!-- ================= EXE ================= -->
+  <div class="page" id="p-exe">
+    <div class="card">
+      <h2>تحليل ملف ويندوز <small>EXE / DLL</small></h2>
+      <label class="lbl">مسار الملف</label>
+      <div class="row">
+        <input type="text" id="exe-path" placeholder="C:\...\program.exe" dir="ltr">
+        <button class="btn" onclick="pick('exe-path','ملف ويندوز','ملفات تنفيذية|*.exe;*.dll|كل الملفات|*.*')">استعراض…</button>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="btn-exe" onclick="exeScan()">🔍 تحليل الملف</button>
+      </div>
+      <p class="hint">بيطلّعلك: نوع الملف، المعمارية، الحمايات (VMProtect / Themida / .NET / UPX…)، وكل سلاسل
+        البوابة (License / Login / Activation) مع عنوان كل واحدة.</p>
+    </div>
+
+    <div class="card">
+      <h2>باتش بايتات <small>Hex Patch</small></h2>
+      <div class="row wrap2">
+        <div style="flex:1;min-width:150px">
+          <label class="lbl">الباتش الأصلي (Hex)</label>
+          <input type="text" id="exe-find" placeholder="0F8455" dir="ltr">
+        </div>
+        <div style="flex:1;min-width:150px">
+          <label class="lbl">البديل (Hex)</label>
+          <input type="text" id="exe-repl" placeholder="909090" dir="ltr">
+        </div>
+        <div style="width:110px">
+          <label class="lbl">التكرار</label>
+          <input type="number" id="exe-occ" value="0" min="0" dir="ltr">
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="btn-exe-patch" onclick="exePatch()">⚙️ طبّق الباتش</button>
+      </div>
+      <p class="hint">مثال جاهز: <code>0F84</code> → <code>9090</code> بيحوّل قفزة شرطية لـ NOP
+        (يعني الشرط يتخطى). بيتعمل نسخة احتياطية <code>.rekit.bak</code> تلقائي.</p>
+    </div>
+  </div>
+
+  <!-- ================= DUMP ================= -->
+  <div class="page" id="p-dump">
+    <div class="note warn">
+      السحب من الذاكرة للحالات المحمية (crypter / VMProtect / Themida). البرنامج لازم يفتح ويفضل شغال
+      وهو بيسحب — الأداة بتستنى ٦ ثواني الأول عشان التشفير يفك نفسه.
+    </div>
+    <div class="card">
+      <h2>سحب الكود من الذاكرة</h2>
+      <label class="lbl">الهدف (مسار EXE أو اسم حزمة أندرويد)</label>
+      <div class="row">
+        <input type="text" id="dump-path" placeholder="C:\...\program.exe  أو  com.app.pkg" dir="ltr">
+        <button class="btn" onclick="pick('dump-path','اختار الهدف','ملفات تنفيذية|*.exe|كل الملفات|*.*')">استعراض…</button>
+      </div>
+      <div class="row">
+        <select id="dump-mode">
+          <option value="exe">ويندوز (EXE)</option>
+          <option value="apk">أندرويد (حزمة)</option>
+        </select>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="btn-dump" onclick="doDump()">🧠 ابدأ السحب</button>
+        <button class="btn" onclick="installFrida()">⬇️ تنزيل frida (لو ناقص)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= TOOLS ================= -->
+  <div class="page" id="p-tools">
+    <div class="card">
+      <h2>حالة الأدوات</h2>
+      <div id="tools-list"></div>
+      <div class="actions" style="margin-top:14px">
+        <button class="btn primary" id="btn-install" onclick="installAll()">⬇️ تنزيل كل الأدوات (مرة واحدة)</button>
+        <button class="btn" onclick="runJob('doctor',{},'فحص المتطلبات')">🔄 إعادة الفحص</button>
+      </div>
+      <p class="hint">التنزيل بيتم مرة واحدة بس (~٢٧٠ ميجا: Java + apktool + Android build-tools) وبيتحفظ جوه مجلد الأداة في
+        <code>_runtime</code> — بعد كده الأداة بتشتغل أوفلاين. محتاج نت وقت التنزيل.</p>
+    </div>
+  </div>
+
+  <!-- ================= CONSOLE ================= -->
+  <div class="card">
+    <h2 id="log-title">سجل العمليات <span id="log-state"></span></h2>
+    <div class="pbar"><i id="pbar"></i></div>
+    <div class="pinfo"><span id="p-label">جاهز</span><span id="p-extra"></span></div>
+    <div class="console" id="console"><div class="l dim">أهلاً 👋 اختار التطبيق واضغط زر — كل التفاصيل هتظهر هنا.</div></div>
+  </div>
+
+</div>
+
+<script>
+const API = "";
+let APK = {findings:[], workdir:"", report:"", path:""};
+let EXE = {path:"", report:""};
+let CUR = null, TIMER = null, SEEN = 0, BUSY = false;
+
+/* ---------- helpers ---------- */
+const $ = id => document.getElementById(id);
+function el(tag, cls, txt){ const e=document.createElement(tag); if(cls)e.className=cls;
+  if(txt!==undefined)e.textContent=txt; return e; }
+function esc(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function logLine(level, msg){
+  const box = $("console");
+  const d = el("div","l "+level, msg);
+  box.appendChild(d);
+  box.scrollTop = box.scrollHeight;
+}
+function clearLog(){ $("console").innerHTML=""; SEEN=0; }
+function setBusy(b){
+  BUSY = b;
+  document.querySelectorAll("button.btn").forEach(x=>{ if(!x.dataset.always) x.disabled = b; });
+  $("btn-install") && ($("btn-install").disabled = b);
+}
+function stateChip(txt){
+  $("log-state").innerHTML = txt ? ' <span class="spin"></span> '+txt : "";
+}
+function progress(p){
+  if(!p){ $("pbar").style.width="0%"; return; }
+  if(p.pct!==null && p.pct!==undefined) $("pbar").style.width = Math.max(2,p.pct)+"%";
+  else $("pbar").style.width = "35%";
+  $("p-label").textContent = p.label || "";
+  $("p-extra").textContent = p.extra || "";
+}
+
+/* ---------- tabs ---------- */
+document.querySelectorAll(".tab").forEach(t=>{
+  t.onclick = ()=>{
+    document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+    document.querySelectorAll(".page").forEach(x=>x.classList.remove("active"));
+    t.classList.add("active");
+    $("p-"+t.dataset.p).classList.add("active");
+  };
+});
+
+/* ---------- file pickers ---------- */
+async function pick(inputId, title, filter){
+  try{
+    const r = await fetch(API+"/api/pick",{method:"POST",headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({mode:"file", title, filter})});
+    const j = await r.json();
+    if(j.path) $(inputId).value = j.path;
+  }catch(e){ logLine("bad","تعذّر فتح حوار الملفات: "+e); }
+}
+function openPath(p){
+  if(!p){ logLine("warn","مفيش مسار بعد"); return; }
+  fetch(API+"/api/open",{method:"POST",headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({path:p})});
+}
+
+/* ---------- job engine ---------- */
+function runJob(kind, params, label){
+  if(BUSY) return;
+  clearLog();
+  setBusy(true); stateChip(label||"شغال…");
+  logLine("step","▶ "+ (label||kind));
+  fetch(API+"/api/job",{method:"POST",headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({kind, params})})
+    .then(r=>r.json())
+    .then(j=>{ if(j.error){ throw new Error(j.error); } CUR=j.id; SEEN=0; poll(); })
+    .catch(e=>{ logLine("bad","خطأ: "+e); setBusy(false); stateChip(""); });
+}
+function poll(){
+  if(!CUR) return;
+  fetch(API+"/api/job?id="+CUR+"&since="+SEEN)
+    .then(r=>r.json())
+    .then(j=>{
+      if(j.log) j.log.forEach(x=>{ logLine(x.level||"info", x.msg); SEEN = x.i+1; });
+      progress(j.progress);
+      if(j.status==="running"){
+        stateChip("شغال… "+(j.elapsed||0)+"ث");
+        TIMER = setTimeout(poll, 500);
+      }else{
+        stateChip("");
+        progress(null);
+        setBusy(false);
+        onDone(j);
+      }
+    })
+    .catch(()=>{ TIMER = setTimeout(poll, 1200); });
+}
+function onDone(j){
+  const r = j.result || {};
+  if(j.status==="error"){ logLine("bad","✘ المهمة فشلت — شوف الرسالة فوق."); return; }
+  logLine("ok","✔ خلصت في "+(j.elapsed||0)+" ثانية");
+
+  if(j.kind==="apk_scan" && r.findings){
+    APK.findings = r.findings; APK.workdir = r.workdir||""; APK.report = r.report||"";
+    renderFindings(r);
+  }
+  if(j.kind==="apk_build" && r.output){
+    $("apk-done").classList.remove("hidden");
+    $("apk-out-path").innerHTML = '<span class="filelink" onclick="openPath(\''+
+      String(r.output).replace(/\\/g,"\\\\").replace(/'/g,"\\'")+'\')">'+esc(r.output)+'</span>';
+    logLine("ok","📦 "+r.output);
+  }
+  if(j.kind==="exe_scan"){ EXE.report = r.report||""; }
+  if(j.kind==="toolchain" || j.kind==="frida" || j.kind==="doctor"){ loadEnv(); }
+  if(r.report) setTimeout(()=>logLine("info","📄 التقرير: "+r.report), 0);
+}
+
+/* ---------- APK ---------- */
+function apkScan(){
+  const p = $("apk-path").value.trim();
+  if(!p) return logLine("warn","حدّد ملف التطبيق الأول");
+  $("apk-results").classList.add("hidden"); $("apk-done").classList.add("hidden");
+  runJob("apk_scan",{path:p},"فحص التطبيق");
+}
+function apkFull(){
+  const p = $("apk-path").value.trim();
+  if(!p) return logLine("warn","حدّد ملف التطبيق الأول");
+  $("apk-results").classList.add("hidden"); $("apk-done").classList.add("hidden");
+  runJob("apk_build",{path:p, only:null},"تعديل كامل + بناء + توقيع");
+}
+function apkPatchSelected(){
+  const p = $("apk-path").value.trim();
+  if(!p) return logLine("warn","حدّد ملف التطبيق الأول");
+  const only = [...document.querySelectorAll("#apk-tbody input:checked")]
+      .map(c=>c.dataset.m);
+  if(!only.length) return logLine("warn","اختار نقطة واحدة على الأقل");
+  $("apk-done").classList.add("hidden");
+  runJob("apk_build",{path:p, only, workdir:APK.workdir},"تعديل المختار + بناء + توقيع");
+}
+function toggleAll(cb){
+  document.querySelectorAll("#apk-tbody input").forEach(c=>c.checked = cb.checked);
+}
+function renderFindings(r){
+  const tb = $("apk-tbody"); tb.innerHTML = "";
+  (r.findings||[]).forEach((f,i)=>{
+    const tr = document.createElement("tr");
+    tr.innerHTML = '<td><input type="checkbox" checked data-m="'+esc(f.method)+'"></td>'+
+      '<td>'+(i+1)+'</td>'+
+      '<td><code>'+esc(String(f.class).split("/").pop())+'</code></td>'+
+      '<td><code>'+esc(f.method)+'</code></td>'+
+      '<td>'+ (f.kind==="true"?'<span style="color:#4ade80">TRUE</span>':
+                 f.kind==="false"?'<span style="color:#f87171">FALSE</span>':
+                 '<span style="color:#fbbf24">نجاح</span>') +'</td>';
+    tb.appendChild(tr);
+  });
+  $("apk-count").textContent = "("+(r.findings_total||0)+" نقطة)";
+  $("apk-results").classList.remove("hidden");
+  $("chk-all").checked = true;
+}
+
+/* ---------- EXE ---------- */
+function exeScan(){
+  const p = $("exe-path").value.trim();
+  if(!p) return logLine("warn","حدّد ملف الـEXE الأول");
+  EXE.path = p;
+  runJob("exe_scan",{path:p},"تحليل ملف ويندوز");
+}
+function exePatch(){
+  const p = $("exe-path").value.trim();
+  if(!p) return logLine("warn","حدّد ملف الـEXE الأول");
+  const f = $("exe-find").value.trim(), r = $("exe-repl").value.trim();
+  if(!f || !r) return logLine("warn","اكتب الباتش والبديل (Hex)");
+  runJob("exe_patch",{path:p, find:f, replace:r, occ:parseInt($("exe-occ").value||"0",10)},
+         "باتش بايتات");
+}
+
+/* ---------- DUMP ---------- */
+function doDump(){
+  const t = $("dump-path").value.trim();
+  if(!t) return logLine("warn","حدّد الهدف الأول");
+  runJob("dump",{target:t, mode:$("dump-mode").value},"سحب الذاكرة");
+}
+function installFrida(){ runJob("frida",{},"تنزيل frida"); }
+
+/* ---------- TOOLS ---------- */
+function installAll(){
+  runJob("toolchain",{what:["jdk","apktool","buildtools"]},"تنزيل كل الأدوات");
+}
+function renderPills(t){
+  const items = [
+    ["Java", t.java], ["apktool", t.apktool], ["build-tools", t.buildtools],
+    ["PE", t.pefile], ["frida", t.frida]
+  ];
+  $("pills").innerHTML = items.map(([n,ok])=>
+    '<span class="pill"><span class="dot '+(ok?"on":"")+'"></span>'+n+'</span>').join("");
+}
+function renderTools(t){
+  const rows = [
+    ["Java (JDK 17)", t.java, t.paths.java || "مش منزّل"],
+    ["apktool", t.apktool, t.paths.apktool || "مش منزّل"],
+    ["aapt2", !!t.paths.aapt2, t.paths.aapt2 || "مش منزّل"],
+    ["apksigner", !!t.paths.apksigner, t.paths.apksigner || "مش منزّل"],
+    ["zipalign", !!t.paths.zipalign, t.paths.zipalign || "مش منزّل"],
+    ["تحليل PE (pefile)", t.pefile, t.pefile ? "جاهز" : "ناقص"],
+    ["frida (اختياري)", t.frida, t.frida ? "جاهز" : "مش منزّل — لسحب الذاكرة"]
+  ];
+  $("tools-list").innerHTML = rows.map(([n,ok,d])=>
+    '<div class="tool"><span class="nm">'+n+'</span>'+
+    '<span class="ds" style="direction:ltr;text-align:left">'+esc(d)+'</span>'+
+    '<span class="tag '+(ok?"ok":"bad")+'">'+(ok?"جاهز":"ناقص")+'</span></div>').join("");
+}
+function loadEnv(){
+  fetch(API+"/api/env").then(r=>r.json()).then(j=>{
+    const t = j.tools || {};
+    renderPills(t); renderTools(t);
+    $("apk-warn").style.display = t.apk_ready ? "none" : "block";
+  }).catch(()=>{});
+}
+
+/* ---------- boot ---------- */
+function quitApp(){
+  if(!confirm("تقفل الأداة؟ (أي مهمة شغالة هتتوقف)")) return;
+  fetch(API+"/api/shutdown",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})
+    .finally(()=>{ document.body.innerHTML =
+      '<div style="display:grid;place-items:center;height:100vh;color:#8b9bb4;font-size:18px">'+
+      'تم إغلاق الأداة ✔<br><span style="font-size:13px">تقدر تقفل التاب دلوقتي</span></div>'; });
+}
+loadEnv();
+</script>
+</body>
+</html>
