@@ -192,7 +192,7 @@ def find_activity_classes(decoded_root, names):
         for f in files:
             if not f.endswith(".smali"):
                 continue
-            base = f[:-7]
+            base = os.path.splitext(f)[0]      # ".smali" ستة حروف
             if base.lower() in names:
                 rel = os.path.relpath(os.path.join(root, f), decoded_root)
                 pkg = rel.replace(os.sep, "/")

@@ -5,7 +5,7 @@ ReKit v1.0 — إطار فحص وتعديل بوابات التطبيقات
 Universal App Gate Analyzer & Patcher
 
 يدعم:
-  • Android (APK / XAPK)  — تحليل ساكن + تعديل smali + إعادة بناء وتوقيع
+  • Android (APK)         — تحليل ساكن + تعديل smali + إعادة بناء وتوقيع
   • Windows (EXE / DLL)   — تحليل PE + كشف حمايات + باتش بايتات
   • وقت التشغيل (Frida)   — بايباس شامل للتطبيقات المحمية
   • الشبكة (MITM)        — التقاط وتزوير ردود سيرفر الترخيص
@@ -155,8 +155,8 @@ def _print_scan(scan):
     print()
 
     if not f:
-        warn("مفيش تواقيع معروفة في الكود المكشوف.")
-        print(C.DIM + "     التطبيق غالبًا محمي (DexGuard/AppSealing) — استخدم: rekit hook android" + C.R)
+        warn("مفيش أسماء بوابات معروفة في الكود — ده مش دليل إن التطبيق محمي.")
+        print(C.DIM + "     غالبًا الأسماء متغيّرة (obfuscation) — جرّب: rekit hook android" + C.R)
         if scan["login_activities"]:
             print(C.DIM + "     شاشات دخول مرشّحة: " + ", ".join(scan["login_activities"][:5]) + C.R)
         return
@@ -234,8 +234,11 @@ def cmd_apk(args):
 
     # ---- redirect / launcher ----
     if args.redirect_from and args.redirect_to:
-        n = apk_engine.redirect_class(decoded, args.redirect_from, args.redirect_to)
-        ok("تحويل %s → %s في %d ملف" % (args.redirect_from, args.redirect_to, n))
+        try:
+            n = apk_engine.redirect_class(decoded, args.redirect_from, args.redirect_to)
+            ok("تحويل %s → %s في %d ملف" % (args.redirect_from, args.redirect_to, n))
+        except Exception as e:
+            bad(str(e))
 
     if args.launcher:
         if apk_engine.set_launcher(decoded, args.launcher):
@@ -258,19 +261,22 @@ def cmd_apk(args):
         return 4
 
     title("التوقيع")
+    min_sdk = args.min_sdk or apk_engine.manifest_min_sdk(decoded)
+    info("minSdk للتوقيع: %s" % (min_sdk if min_sdk else "من المانيفست"))
     try:
         ks = apk_engine.ensure_keystore(os.path.join(HERE, "work", "rekit.keystore"))
-        apk_engine.sign(built, out_apk, ks, min_sdk=args.min_sdk)
+        apk_engine.sign(built, out_apk, ks, min_sdk=min_sdk)
         ok("اتوقّع: %s" % out_apk)
     except Exception as e:
         bad(str(e))
         return 5
 
-    good, vout = apk_engine.verify(out_apk)
-    if good:
-        ok("التحقق نجح ✔")
-    else:
-        warn("التحقق: %s" % (vout or "")[:300])
+    good, vout = apk_engine.verify(out_apk, min_sdk=min_sdk)
+    if not good:
+        bad("التوقيع اتعمل بس التحقق فشل — الملف ده مش جاهز للتسطيب")
+        print(C.DIM + (vout or "")[:800] + C.R)
+        return 6
+    ok("التحقق نجح ✔")
 
     print()
     print(C.GRN + C.B + "  خلص ✔" + C.R)
@@ -496,7 +502,8 @@ def build_parser():
     a.add_argument("--launcher", help="خلّي النشاط ده هو الإقلاع")
     a.add_argument("--redirect-from")
     a.add_argument("--redirect-to")
-    a.add_argument("--min-sdk", type=int, default=21)
+    a.add_argument("--min-sdk", type=int, default=None,
+                   help="minSdk للتوقيع (افتراضيًا من المانيفست)")
     a.add_argument("--redecode", action="store_true")
 
     # ---- exe ----

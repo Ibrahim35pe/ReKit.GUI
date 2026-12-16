@@ -100,13 +100,25 @@ def tool_state():
         import pefile  # noqa: F401
     except Exception:
         pefile_ok = False
+    can_decode = bool(apk) and bool(java)      # فك التغليف والفحص: apktool + java بس
+    can_sign = bool(bt.get("apksigner"))       # التوقيع: apksigner
+    missing = {
+        "scan": [n for n, okv in (("apktool", bool(apk)), ("java", bool(java))) if not okv],
+        "build": [n for n, okv in (("apktool", bool(apk)), ("java", bool(java))) if not okv],
+        "sign": [] if can_sign else ["apksigner"],
+    }
     return {
         "java": bool(java),
         "apktool": bool(apk) and bool(java),
         "buildtools": all(bt.values()),
         "pefile": pefile_ok,
         "frida": bool(shutil.which("frida")),
-        "apk_ready": bool(apk and java and all(bt.values())),
+        #  كل عملية على قد الأدوات اللي بتستخدمها فعلاً
+        "scan_ready": can_decode,
+        "build_ready": can_decode,
+        "sign_ready": can_sign,
+        "apk_ready": can_decode and can_sign,
+        "missing": missing,
         "paths": {
             "java": java or "",
             "apktool": " ".join(apk) if apk else "",
@@ -350,12 +362,26 @@ def _decode(job, apk_path):
     return work, decoded
 
 
+def _require_tools(st, op, what, needs):
+    """بوابة لكل عملية على قد الأدوات اللي بتستخدمها"""
+    miss = (st.get("missing") or {}).get(op) or []
+    if miss:
+        raise RuntimeError("%s محتاج %s — ناقص: %s (روح تاب «تجهيز الأدوات»)"
+                           % (what, needs, ", ".join(miss)))
+
+
+def _reject_xapk(apk_path):
+    if str(apk_path).lower().endswith(".xapk"):
+        raise RuntimeError("ملف XAPK مش مدعوم — apktool بيفتح APK بس. "
+                           "فكّ الـXAPK واختار ملف الـAPK اللي جواه")
+
+
 def job_apk_scan(job, apk_path, **kw):
     if not os.path.exists(apk_path):
         raise RuntimeError("الملف مش موجود: %s" % apk_path)
+    _reject_xapk(apk_path)
     st = tool_state()
-    if not st["apk_ready"]:
-        raise RuntimeError("أدوات الأندرويد ناقصة — افتح تاب «تجهيز الأدوات» واضغط تنزيل")
+    _require_tools(st, "scan", "فحص التطبيق", "apktool + Java")
 
     work, decoded = _decode(job, apk_path)
 
@@ -377,8 +403,8 @@ def job_apk_scan(job, apk_path, **kw):
         if len(f) > 60:
             log(job, "  … و%d كمان" % (len(f) - 60), "dim")
     else:
-        log(job, "مفيش تواقيع معروفة — التطبيق غالبًا محمي (DexGuard/AppSealing)", "warn")
-        log(job, "استخدم تاب «سحب الذاكرة» أو البايباس وقت التشغيل", "warn")
+        log(job, "مفيش أسماء بوابات معروفة في الكود — ده مش دليل إن التطبيق محمي", "warn")
+        log(job, "غالبًا الأسماء متغيّرة (obfuscation) — جرّب تاب «سحب الذاكرة» أو hook", "warn")
     if scan["login_activities"]:
         log(job, "البوابة الخارجية (شاشات دخول): %s"
             % ", ".join(scan["login_activities"][:4]), "warn")
@@ -412,9 +438,10 @@ def job_apk_build(job, apk_path, workdir=None, only=None, out_path=None,
                   license_tag="PRO", launcher=None, **kw):
     if not os.path.exists(apk_path):
         raise RuntimeError("الملف مش موجود: %s" % apk_path)
+    _reject_xapk(apk_path)
     st = tool_state()
-    if not st["apk_ready"]:
-        raise RuntimeError("أدوات الأندرويد ناقصة — افتح تاب «تجهيز الأدوات» واضغط تنزيل")
+    _require_tools(st, "build", "إعادة البناء", "apktool + Java")
+    _require_tools(st, "sign", "التوقيع", "apksigner من Android build-tools")
 
     if workdir and os.path.isdir(os.path.join(workdir, "decoded")):
         decoded = os.path.join(workdir, "decoded")
@@ -426,7 +453,8 @@ def job_apk_build(job, apk_path, workdir=None, only=None, out_path=None,
     scan = apk_engine.scan(decoded)
     findings = scan["findings"]
     if not findings:
-        raise RuntimeError("مفيش نقطة فتح تتعدّل — التطبيق محمي في الغالب")
+        raise RuntimeError("مفيش أسماء بوابات معروفة في الكود، فمفيش حاجة تتعدّل — "
+                           "ده مش دليل إن التطبيق محمي، بس مفيش نقطة مسمّاة نعدّلها")
 
     only_set = None
     if only:
@@ -462,17 +490,21 @@ def job_apk_build(job, apk_path, workdir=None, only=None, out_path=None,
     log(job, "▸ التوقيع…", "step")
     prog(job, "التوقيع…")
     ks = apk_engine.ensure_keystore(os.path.join(WORK, "rekit.keystore"))
-    apk_engine.sign(built, out_path, ks, min_sdk=21)
+    min_sdk = apk_engine.manifest_min_sdk(decoded)
+    log(job, "minSdk من المانيفست: %s" % (min_sdk if min_sdk else "مش مكتوب"), "info")
+    apk_engine.sign(built, out_path, ks, min_sdk=min_sdk)
     log(job, "✔ اتوقّع: %s" % out_path, "ok")
 
-    good, vout = apk_engine.verify(out_path)
-    if good:
-        log(job, "✔ التحقق نجح", "ok")
-    else:
-        log(job, "! تحذير التحقق: %s" % (vout or "")[:300], "warn")
-
+    good, vout = apk_engine.verify(out_path, min_sdk=min_sdk)
     job["result"].update({"output": out_path, "applied": len(applied),
-                          "workdir": workdir, "size": os.path.getsize(out_path)})
+                          "workdir": workdir, "size": os.path.getsize(out_path),
+                          "verified": bool(good), "min_sdk": min_sdk})
+    if not good:
+        log(job, "✘ التوقيع اتعمل بس التحقق فشل — الملف ده مش جاهز للتسطيب", "bad")
+        for line in (vout or "").splitlines()[:8]:
+            log(job, "  " + line, "dim")
+        return job["result"]
+    log(job, "✔ التحقق نجح", "ok")
     log(job, "🎉 خلص — الملف جاهز للتسطيب", "ok")
     return job["result"]
 

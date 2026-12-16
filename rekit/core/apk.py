@@ -90,6 +90,10 @@ def doctor():
         rows.append((t, "OK" if p else "MISSING", p or "Android SDK build-tools"))
     java = _which("java")
     rows.append(("java", "OK" if java else "MISSING", java or "JDK 11+"))
+    #  كل عملية ومالها — الفحص مش محتاج build-tools
+    rows.append(("فحص APK", "OK" if (apk and java) else "MISSING", "محتاج apktool + java بس"))
+    rows.append(("توقيع APK", "OK" if find_build_tools("apksigner") else "MISSING",
+                 "محتاج apksigner من build-tools"))
     return rows
 
 
@@ -219,7 +223,9 @@ def scan(decoded, loose=True):
         except Exception:
             continue
         rel = os.path.relpath(f, decoded)
-        cls = rel.replace(os.sep, "/")[:-7] if rel.endswith(".smali") else rel
+        rel_norm = rel.replace(os.sep, "/")
+        #  ".smali" ستة حروف — القص بـ7 كان بياكل أول حرف من اسم الكلاس
+        cls = rel_norm[:-len(".smali")] if rel_norm.endswith(".smali") else rel_norm
         for m in smali.parse_methods(text):
             if not m.name:
                 continue
@@ -305,18 +311,47 @@ def analyze_manifest(decoded):
         full = _full_name(pkg, name)
         res["activities"].append(full)
         short = full.rsplit(".", 1)[-1].lower()
-        has_launcher = any(
-            _attr(c, "name") == "android.intent.category.LAUNCHER"
-            for f in el.findall("intent-filter")
-            for c in f.findall("category")
-        )
-        if has_launcher:
+        #  شاشة الإقلاع = فلتر فيه MAIN + LAUNCHER مع بعض.
+        #  فلتر فيه LAUNCHER لوحده (زي فلتر VIEW لشاشة داخلية) مش شاشة إقلاع.
+        has_launcher = False
+        for f in el.findall("intent-filter"):
+            acts = [_attr(a, "name") for a in f.findall("action")]
+            cats = [_attr(c, "name") for c in f.findall("category")]
+            if ("android.intent.action.MAIN" in acts
+                    and "android.intent.category.LAUNCHER" in cats):
+                has_launcher = True
+                break
+        if has_launcher and not res["launcher"]:      # أول نشاط سليم هو الإقلاع
             res["launcher"] = full
         if any(h in short for h in rules.LOGIN_CLASS_HINTS):
             res["login_activities"].append(full)
         if any(h in short for h in rules.MAIN_CLASS_HINTS):
             res["main_activities"].append(full)
     return res
+
+
+def manifest_min_sdk(decoded):
+    """minSdkVersion للتطبيق — من المانيفست، أو من apktool.yml اللي apktool بينقلها له"""
+    tree, root = _load_manifest(decoded)
+    if root is not None:
+        for el in root.iter():
+            if el.tag != "uses-sdk":
+                continue
+            v = (_attr(el, "minSdkVersion") or "").strip()
+            if v.isdigit():
+                return int(v)
+    #  apktool 2.9+ بيشيل uses-sdk من المانيفست ويحفظها في apktool.yml
+    yml = os.path.join(decoded, "apktool.yml")
+    if os.path.exists(yml):
+        try:
+            with open(yml, "r", encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    m = re.match(r"\s*minSdkVersion:\s*['\"]?(\d+)", line)
+                    if m:
+                        return int(m.group(1))
+        except Exception:
+            pass
+    return None
 
 
 # ======================================================================
@@ -371,31 +406,133 @@ def apply_patches(decoded, findings, license_tag="PRO", only=None):
     return applied
 
 
+def _class_def_in(path):
+    """بيرجّع الاسم الكامل L...; من سطر .class في ملف smali"""
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            head = fh.read(6000)
+    except Exception:
+        return None
+    for line in head.split("\n"):
+        if line.startswith(".class"):
+            m = re.search(r"(L[^\s;]+;)", line)
+            if m:
+                return m.group(1)
+    return None
+
+
+def _find_class_def(decoded, short):
+    """يدور على تعريف الكلاس نفسه (.class) — مش على أي ذكر للاسم في كود"""
+    for d in smali_dirs(decoded):
+        for root, _dirs, files in os.walk(d):
+            for fn in files:
+                if not fn.endswith(".smali") or os.path.splitext(fn)[0] != short:
+                    continue
+                p = os.path.join(root, fn)
+                desc = _class_def_in(p)
+                if desc:
+                    return p, desc
+    return None, None
+
+
 def redirect_class(decoded, old_short, new_short):
     """
-    تحويل كلاس: أي إشارة لـ LoginActivity تتحوّل لـ MainActivity
-    (بيتعمل string replace على مستوى smali + المانيفست)
+    تحويل كلاس بشكل متّسق:
+      • ملف الـsmali بيتغيّر اسمه (لو الكلاس الجديد مش موجود)
+      • تعريف الكلاس (.class) وكل الإشارات L...; في كل ملفات الـsmali
+      • أي ذكر بالاسم الكامل جوه string (ComponentName بالـreflection)
+      • المانيفست: android:name / android:targetActivity
+    يرجّع عدد الملفات اللي اتغيّرت.
     """
-    old = old_short.rsplit(".", 1)[-1]
-    new = new_short.rsplit(".", 1)[-1]
-    if old == new:
+    old_name = old_short.rsplit(".", 1)[-1]
+    new_name = new_short.rsplit(".", 1)[-1]
+    if old_name == new_name:
         return 0
+
+    def_file, old_desc = _find_class_def(decoded, old_name)
+    if not old_desc:
+        raise RuntimeError("مش لاقي تعريف الكلاس %s في الـsmali" % old_name)
+
+    body = old_desc[1:-1]
+    pkg = body.rsplit("/", 1)[0] if "/" in body else ""
+    if "." in new_short:                       # الاسم الجديد جاي بحزمة كاملة
+        new_pkg = new_short.rsplit(".", 1)[0].replace(".", "/")
+    else:
+        new_pkg = pkg
+    new_desc = "L%s;" % ((new_pkg + "/" + new_name) if new_pkg else new_name)
+    if new_desc == old_desc:
+        return 0
+
+    old_dotted = old_desc[1:-1].replace("/", ".")
+    new_dotted = new_desc[1:-1].replace("/", ".")
+
+    # لو الكلاس الجديد موجود أصلاً (الحالة الشائعة: البوابة → الشاشة الرئيسية)
+    # يبقى مانعملش نسخة تانية بنفس الاسم، نعيد توجيه الإشارات بس.
+    _ef, exist_desc = _find_class_def(decoded, new_name)
+    target_exists = (exist_desc == new_desc)
+
+    rx_desc = re.compile(re.escape(old_desc))
+    _q = chr(34) + chr(39)          # علامة تنصيص مفردة أو مزدوجة
+    rx_str = re.compile("([" + _q + "])" + re.escape(old_dotted) + "([" + _q + "])")
+
     n = 0
     for d in smali_dirs(decoded):
-        if _which("grep"):
-            rc, out = _run(["grep", "-rl", old, d], timeout=1800)
-            targets = out.splitlines() if rc == 0 and out.strip() else []
-        else:
-            targets = _py_files_containing([d], old)
-        for f in targets:
-            try:
-                with open(f, "r", encoding="utf-8", errors="replace") as fh:
-                    txt = fh.read()
-                if old not in txt:
+        for root, _dirs, files in os.walk(d):
+            for fn in files:
+                if not fn.endswith(".smali"):
                     continue
-                new_txt = txt.replace(old, new)
+                f = os.path.join(root, fn)
+                if target_exists:
+                    # الكلاس القديم وكل الكلاسات المتولّدة جواه (inner / lambda)
+                    # وحدة واحدة — منلمسهاش عشان تفضل متّسقة مع نفسها
+                    own = _class_def_in(f) or ""
+                    if own == old_desc or own.startswith(old_desc[:-1] + "$"):
+                        continue
+                try:
+                    with open(f, "r", encoding="utf-8", errors="replace") as fh:
+                        txt = fh.read()
+                except Exception:
+                    continue
+                if old_desc not in txt and old_dotted not in txt:
+                    continue
+                new_txt = rx_desc.sub(new_desc, txt)
+                new_txt = rx_str.sub(lambda m: m.group(1) + new_dotted + m.group(2), new_txt)
+                if new_txt == txt:
+                    continue
                 with open(f, "w", encoding="utf-8") as fh:
                     fh.write(new_txt)
+                n += 1
+
+    if not target_exists and def_file:
+        new_file = os.path.join(os.path.dirname(def_file), new_name + ".smali")
+        if os.path.abspath(new_file) != os.path.abspath(def_file) and not os.path.exists(new_file):
+            try:
+                os.rename(def_file, new_file)
+            except Exception:
+                pass
+
+    # المانيفست: أي إشارة للكلاس القديم (كامل / .Short / Short)
+    tree, root_el = _load_manifest(decoded)
+    if root_el is not None:
+        changed = False
+        for el in root_el.iter():
+            for attr in ("name", "targetActivity"):
+                v = _attr(el, attr)
+                if not v:
+                    continue
+                if v == old_dotted:
+                    newv = new_dotted
+                elif v == "." + old_name:
+                    newv = "." + new_name
+                elif v == old_name:
+                    newv = new_name
+                else:
+                    continue
+                el.set("{%s}%s" % (ANDROID_NS, attr), newv)
+                changed = True
+        if changed:
+            try:
+                tree.write(_manifest_path(decoded), encoding="utf-8", xml_declaration=True)
                 n += 1
             except Exception:
                 pass
@@ -502,7 +639,7 @@ def build(decoded, out_apk, jobs=None):
     raise RuntimeError("البناء فشل:\n%s" % last[-3000:])
 
 
-def sign(apk_in, apk_out, keystore, min_sdk=21):
+def sign(apk_in, apk_out, keystore, min_sdk=None):
     zipalign = find_build_tools("zipalign")
     apksigner = find_build_tools("apksigner")
     if not apksigner:
@@ -518,12 +655,17 @@ def sign(apk_in, apk_out, keystore, min_sdk=21):
 
     if os.path.exists(apk_out):
         os.remove(apk_out)
-    rc, out = _run([apksigner, "sign",
-                     "--ks", keystore,
-                     "--ks-pass", "pass:rekit123",
-                     "--key-pass", "pass:rekit123",
-                     "--min-sdk-version", str(min_sdk),
-                     "--out", apk_out, tmp])
+    cmd = [apksigner, "sign",
+           "--ks", keystore,
+           "--ks-pass", "pass:rekit123",
+           "--key-pass", "pass:rekit123"]
+    #  من غير --min-sdk-version، apksigner بيقرا minSdk من المانيفست بنفسه.
+    #  لما كانت مثبّتة على 21 كان بيوقّع v1 بطريقة مش مدعومة على الأجهزة الأقدم،
+    #  وبعدين verify بتاعه هو نفسه يرفض الناتج.
+    if min_sdk:
+        cmd += ["--min-sdk-version", str(min_sdk)]
+    cmd += ["--out", apk_out, tmp]
+    rc, out = _run(cmd)
     try:
         os.remove(tmp)
     except Exception:
@@ -533,11 +675,15 @@ def sign(apk_in, apk_out, keystore, min_sdk=21):
     return apk_out
 
 
-def verify(apk):
+def verify(apk, min_sdk=None):
     apksigner = find_build_tools("apksigner")
     if not apksigner:
         return None, "apksigner مش موجود"
-    rc, out = _run([apksigner, "verify", "--verbose", apk])
+    cmd = [apksigner, "verify", "--verbose"]
+    if min_sdk:                       # نتحقق بنفس minSdk اللي وقّعنا بيه
+        cmd += ["--min-sdk-version", str(min_sdk)]
+    cmd.append(apk)
+    rc, out = _run(cmd)
     return rc == 0, out
 
 

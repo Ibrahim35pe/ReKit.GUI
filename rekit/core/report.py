@@ -85,7 +85,7 @@ def apk_report(scan, apk_path, out_path=None):
 
 <div class="card">
   <h2>🧩 نقاط الفتح المكتشَفة</h2>
-  <table><tr><th>#</th><th>الكلاس</th><th>الميثود</th><th>النوع</th><th>الإجراء</th></tr>
+  <table><tr><th>#</th><th>الكلاس</th><th>الميثود</th><th>نوع الرجوع</th><th>الإجراء</th></tr>
   %s
   </table>
   %s
@@ -102,7 +102,7 @@ def apk_report(scan, apk_path, out_path=None):
         CSS, esc(os.path.basename(apk_path)), esc(pkg),
         len(f), len(acts), esc(pkg.split(".")[-1] if pkg != "—" else "—"),
         esc(launcher),
-        "".join(rows) or "<tr><td colspan='5'>مفيش تواقيع معروفة — جرّب الوضع الديناميكي (hook)</td></tr>",
+        "".join(rows) or "<tr><td colspan='5'>مفيش أسماء بوابات معروفة في الكود — ده مش دليل إن التطبيق محمي. جرّب الوضع الديناميكي (hook)</td></tr>",
         ("<p style='color:#95a0c8;font-size:13px'>شاشات الدخول المرشّحة: "
          + " ، ".join("<code>%s</code>" % esc(x) for x in login_acts) + "</p>") if login_acts else "",
         acts_rows or "<tr><td colspan='2'>—</td></tr>",

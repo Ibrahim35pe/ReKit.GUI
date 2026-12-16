@@ -153,11 +153,11 @@
     </div>
 
     <div class="card">
-      <h2>1 — اختار التطبيق <small>APK / XAPK</small></h2>
+      <h2>1 — اختار التطبيق <small>APK</small></h2>
       <label class="lbl">مسار ملف التطبيق</label>
       <div class="row">
         <input type="text" id="apk-path" placeholder="C:\Users\...\app.apk" dir="ltr">
-        <button class="btn" onclick="pick('apk-path','ملف التطبيق','تطبيقات أندرويد|*.apk;*.xapk|كل الملفات|*.*')">استعراض…</button>
+        <button class="btn" onclick="pick('apk-path','ملف التطبيق','تطبيقات أندرويد|*.apk|كل الملفات|*.*')">استعراض…</button>
       </div>
       <div class="actions">
         <button class="btn primary" id="btn-scan" onclick="apkScan()">🔍 فحص التطبيق</button>
@@ -491,7 +491,16 @@ function loadEnv(){
   fetch(API+"/api/env").then(r=>r.json()).then(j=>{
     const t = j.tools || {};
     renderPills(t); renderTools(t);
-    $("apk-warn").style.display = t.apk_ready ? "none" : "block";
+    const warn = $("apk-warn");
+    if (t.scan_ready) {
+      warn.style.display = "none";
+    } else {
+      const miss = ((t.missing && t.missing.scan) || []).join(" / ");
+      warn.style.display = "block";
+      warn.innerHTML = "الفحص محتاج <b>apktool</b> و<b>Java</b> بس" +
+        (miss ? " — ناقص: <b>" + esc(miss) + "</b>" : "") +
+        " — روح لتاب <b>🧰 تجهيز الأدوات</b> واضغط «تنزيل كل الأدوات» الأول.";
+    }
   }).catch(()=>{});
 }
 
