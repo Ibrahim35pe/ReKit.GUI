@@ -1,220 +1,240 @@
 # ReKit GUI
 
 <p align="center">
-  <strong>واجهة عربية لتحليل ملفات Android وWindows محليًا</strong><br>
-  Arabic RTL Desktop Interface · Local Analysis · HTML Reports
+  <strong>منصة سطح مكتب لفحص وتحليل وتعديل تطبيقات Android وبرامج Windows</strong><br>
+  Arabic RTL Interface · APK Analysis · Windows PE Analysis · Runtime Inspection
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Version-1.1-2563eb?style=for-the-badge" alt="Version 1.1">
-  <img src="https://img.shields.io/badge/Platform-Windows-0078D4?style=for-the-badge" alt="Windows">
-  <img src="https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge" alt="Python 3.12">
-  <img src="https://img.shields.io/badge/Interface-Arabic%20RTL-0F766E?style=for-the-badge" alt="Arabic RTL">
+  <img src="https://img.shields.io/badge/Desktop-Windows-0078D4?style=for-the-badge" alt="Windows">
+  <img src="https://img.shields.io/badge/Runtime-Python%203.12-3776AB?style=for-the-badge" alt="Python 3.12">
+  <img src="https://img.shields.io/badge/Language-Arabic%20RTL-0F766E?style=for-the-badge" alt="Arabic RTL">
 </p>
 
-ReKit GUI is a Windows desktop application with an Arabic right-to-left interface for inspecting Android APK packages and Windows PE files. The interface is served locally and opened in the user's browser. The repository includes a portable Python runtime, so a separate Python installation is not required for the packaged application.
+**ReKit GUI** أداة هندسة عكسية وفحص وتعديل برمجيات، بواجهة رسومية عربية تعمل على Windows. تجمع محركات للتعامل مع تطبيقات Android بصيغة APK وبرامج Windows بصيغ EXE وDLL، وتعرض نتائج الفحص والمهام من خلال واجهة محلية تُفتح في متصفح الجهاز.
 
-> **Authorized use only:** Analyze software that you own or are explicitly authorized to assess. Do not use this project to bypass licensing, subscriptions, authentication, access controls, or other security restrictions. Analysis results are heuristic and are not a guarantee that a file is safe or unsafe.
+**توضيح مهم:** ReKit نفسه في هذا المستودع برنامج سطح مكتب لنظام Windows. كلمة Android تشير إلى نوع التطبيقات والملفات التي يستطيع فحصها، ولا تعني أن المستودع يحتوي على إصدار APK من ReKit يعمل على هاتف Android.
 
-## Contents
+> **الاستخدام والمسؤولية:** بعض وظائف المشروع تستطيع تغيير منطق التحقق من الترخيص أو الاشتراك أو تسجيل الدخول، والتعامل مع ردود الشبكة وذاكرة البرامج. استخدم هذه الإمكانات فقط على برامج تملكها أو لديك تفويض واضح لاختبارها، ولا تستخدمها للحصول على وصول أو خدمات أو مزايا دون تصريح.
 
-- [Overview](#overview)
-- [Features](#features)
-- [Architecture](#architecture)
-- [Requirements](#requirements)
-- [Installation and launch](#installation-and-launch)
-- [Portable Python runtime](#portable-python-runtime)
-- [Android tool setup](#android-tool-setup)
-- [Repository structure](#repository-structure)
-- [Local data and privacy](#local-data-and-privacy)
-- [Limitations](#limitations)
-- [Screenshots](#screenshots)
-- [Contributing and support](#contributing-and-support)
-- [License](#license)
+---
 
-## Overview
+## المحتويات
 
-ReKit GUI brings together two analysis areas:
+- [ماذا يفعل ReKit؟](#ماذا-يفعل-rekit)
+- [الميزات بالتفصيل](#الميزات-بالتفصيل)
+- [واجهة البرنامج](#واجهة-البرنامج)
+- [كيف يعمل؟](#كيف-يعمل)
+- [متطلبات التشغيل](#متطلبات-التشغيل)
+- [التثبيت والتشغيل](#التثبيت-والتشغيل)
+- [تجهيز أدوات Android](#تجهيز-أدوات-android)
+- [هيكل المشروع](#هيكل-المشروع)
+- [الملفات والنتائج](#الملفات-والنتائج)
+- [القيود المعروفة](#القيود-المعروفة)
+- [لقطات الشاشة](#لقطات-الشاشة)
+- [التراخيص](#التراخيص)
 
-| Area | Supported file types | Description |
-|---|---|---|
-| Android | APK | Package and manifest inspection, Smali-based static inspection, and HTML reporting |
-| Windows | EXE, DLL | PE metadata, sections, imports, entropy indicators, hashes, and string inspection |
+## ماذا يفعل ReKit؟
 
-The regular workflow is managed through the graphical interface. The application starts a local HTTP service bound to the loopback interface and opens the UI in a web browser.
+ReKit يجمع بين الفحص الساكن والتعديل وبعض أساليب الفحص أثناء التشغيل:
 
-## Features
+1. **يفحص ملفات APK:** يحلل بنية الحزمة وملف Manifest وملفات Smali، ويبحث وفق قواعده عن دوال ومؤشرات مرتبطة بالترخيص والتفعيل والاشتراك والمصادقة والصلاحيات.
+2. **يفحص ملفات EXE وDLL:** يقرأ بنية Windows PE، ويعرض المعمارية والأقسام وبيانات الاستيراد والسلاسل النصية ومؤشرات الضغط أو التغليف.
+3. **يعدّل الملفات التي يدعمها:** يحتوي على محركات لتعديل أجزاء من كود Smali، والتعامل مع بعض خصائص ملفات PE، ثم إعادة بناء APK وتوقيعه عند توفر أدوات البناء المطلوبة.
+4. **يفحص وقت التشغيل:** يضم سكربتات تعتمد على Frida لفحص عمليات Android وWindows ومراقبة بعض الدوال والبيانات التي تظهر أثناء التشغيل.
+5. **يفحص الذاكرة وحركة الشبكة:** يضم مكونات لاستخراج وحدات وبيانات من الذاكرة، ومكوّنًا مبنيًا على mitmproxy لتسجيل حركة HTTP(S) والتعامل مع بعض استجابات التحقق.
 
-### Android APK analysis
+النتائج تعتمد على قواعد وتوقيعات وأساليب تحليل محددة؛ لذلك لا يضمن البرنامج اكتشاف كل آليات الحماية أو نجاح التعديل مع كل تطبيق.
 
-- Inspect APK package contents and Android Manifest information.
-- Review package name, activities, launcher activity, and related metadata.
-- Perform rule-based inspection of Smali methods.
-- Produce an Arabic HTML analysis report.
-- Check whether the supporting Android toolchain is available.
+## الميزات بالتفصيل
 
-### Windows executable analysis
+### 1. تحليل تطبيقات Android (APK)
 
-- Inspect Portable Executable (PE) metadata.
-- Identify architecture and enumerate PE sections.
-- Calculate SHA-256 file hashes.
-- Review section entropy and indicators associated with packing or compression.
-- Inspect imported libraries and functions.
-- Extract printable strings and generate an HTML report.
+- قراءة بنية APK وفك الحزمة باستخدام Apktool.
+- تحليل Android Manifest واستخراج اسم الحزمة والأنشطة ونشاط بدء التشغيل.
+- فحص ملفات Smali والبحث عن أسماء دوال وأنماط معرفة في قاعدة قواعد ReKit.
+- تصنيف النتائج التي يلتقطها المحرك، ومنها مؤشرات مرتبطة بالترخيص والاشتراك والتفعيل وتسجيل الدخول والصلاحيات.
+- إنشاء تقارير HTML لنتائج الفحص.
+- يحتوي المحرك على وظائف لتعديل بعض مقاطع Smali وخصائص الأنشطة، ثم إعادة بناء APK وتوقيعه والتحقق من التوقيع عند توفر Java وأدوات Android المطلوبة.
 
-### Desktop interface
+### 2. تحليل برامج Windows (EXE / DLL)
 
-- Arabic, right-to-left (RTL) user interface.
-- Browser-based local interface.
-- Tool availability indicators.
-- Background task execution with progress and log output.
-- Local work and runtime directories.
+- تحليل بنية PE والتمييز بين معمارية 32-bit و64-bit.
+- قراءة الأقسام وخصائصها وأحجامها وإنتروبيا البيانات.
+- حساب بصمة SHA-256.
+- قراءة مكتبات ودوال الاستيراد.
+- البحث عن سلاسل نصية ومؤشرات مرتبطة بآليات الحماية والتغليف.
+- عرض تقرير تحليل HTML.
+- يتضمن المحرك وظائف تعديل منخفضة المستوى لبعض البايتات وتعليمات القفز الشرطي؛ ويجب ألا تستخدم إلا عند امتلاك الملف والتصريح بتعديله.
 
-## Architecture
+### 3. فحص وقت التشغيل (Runtime Inspection)
 
-The following diagram summarizes the main application flow:
+يتضمن مجلد `rekit/hooks/` سكربتات Frida مخصصة لفحص سلوك البرامج أثناء عملها:
+
+- `android.js`: فحص دوال وبيانات داخل تطبيقات Android أثناء التشغيل.
+- `windows.js`: فحص جوانب من عمل برامج Windows، مثل الوصول إلى السجل والملفات وبعض واجهات النظام.
+- `dump.js`: مكوّن مساعد لاكتشاف مؤشرات أثناء التشغيل.
+- `memdump.js`: استخراج وحدات وبيانات من ذاكرة العملية لأغراض التحليل.
+
+هذه مكونات متقدمة، وقد تتطلب جهازًا أو بيئة اختبار مجهزة ونسخة Frida متوافقة وصلاحيات مناسبة. وجود السكربتات في المستودع لا يعني أن كل وظيفة متاحة تلقائيًا من أزرار الواجهة أو تعمل على كل جهاز.
+
+### 4. فحص حركة الشبكة
+
+يحتوي المشروع على `rekit/mitm/gateway.py`، وهو مكوّن إضافي لـ mitmproxy. يستطيع تسجيل طلبات واستجابات الشبكة، كما يحتوي الكود على منطق للتعامل مع بعض حقول وحالات استجابات التحقق. لا تستخدمه إلا في بيئات اختبار تملكها أو لديك تصريح بإجراء الاختبار عليها.
+
+### 5. التقارير والواجهة
+
+- واجهة رسومية عربية كاملة باتجاه RTL.
+- تشغيل الواجهة في المتصفح من خلال خادم محلي مرتبط بعنوان loopback.
+- متابعة حالة الأدوات والمهام وسجل التنفيذ.
+- فتح مسارات النتائج ومجلدات العمل من الواجهة.
+- إنشاء تقارير HTML من نتائج تحليل APK وPE.
+
+## واجهة البرنامج
+
+تتضمن واجهة الإصدار الحالي أربعة تبويبات رئيسية:
+
+| التبويب | الوظيفة |
+|---|---|
+| Android (APK) | اختيار ملف APK وفحصه وعرض النتائج والتقرير |
+| Windows (EXE) | تحليل ملفات EXE/DLL وعرض معلومات الملف |
+| Memory Dump | واجهة مرتبطة بمهام فحص واستخراج بيانات الذاكرة |
+| Tool Setup | تنزيل وتجهيز أدوات Android المساندة |
+
+## كيف يعمل؟
 
 ```mermaid
 flowchart TD
-    U["User"] --> EXE["ReKit-GUI.exe"]
-    EXE --> PY["Portable Python 3.12"]
-    PY --> HTTP["Local HTTP service<br/>127.0.0.1"]
-    HTTP <--> UI["Arabic web interface<br/>ui.html"]
-    HTTP --> APK["Android analysis modules"]
-    HTTP --> PE["Windows PE analysis modules"]
-    APK --> TOOLS["Java · Apktool · Android Build-Tools"]
-    APK --> REPORT["HTML reports"]
+    U["المستخدم"] --> EXE["ReKit-GUI.exe"]
+    EXE --> PY["Python 3.12 Portable"]
+    PY --> SERVER["خادم محلي 127.0.0.1"]
+    SERVER <--> UI["ui.html — الواجهة العربية"]
+    SERVER --> APK["محرك APK / Smali"]
+    SERVER --> PE["محرك Windows PE"]
+    SERVER --> RUNTIME["مكونات فحص وقت التشغيل"]
+    SERVER --> NET["مكوّن فحص حركة الشبكة"]
+    APK --> REPORT["تقارير HTML وملفات ناتجة"]
     PE --> REPORT
-    REPORT --> LOCAL["Local work/results folder"]
 ```
 
-## Requirements
+## متطلبات التشغيل
 
-- Windows for the packaged executable distributed in this repository.
-- Extracted project directory (do not run the executable from inside the downloaded ZIP).
-- Internet access when downloading the Android toolchain for the first time.
-- Additional disk space for downloaded tools, temporary working files, and reports.
+- Windows لتشغيل الحزمة التنفيذية المرفقة.
+- استخراج ملف المشروع الرئيسي قبل تشغيل البرنامج.
+- بيئة Python المحمولة المرفقة داخل `_python/`.
+- اتصال بالإنترنت عند تنزيل وتجهيز أدوات Android أول مرة.
+- مساحة تخزين للملفات المؤقتة والأدوات والتقارير.
 
-## Installation and launch
+## التثبيت والتشغيل
 
-1. Open the [ReKit.GUI repository](https://github.com/Ibrahim35pe/ReKit.GUI).
-2. Select **Code → Download ZIP**.
-3. Extract the main project archive into a normal folder.
-4. Open the extracted folder.
-5. Run `ReKit-GUI.exe`.
-6. The application opens its interface in your browser at a local address beginning with `http://127.0.0.1:`.
+1. افتح [المستودع على GitHub](https://github.com/Ibrahim35pe/ReKit.GUI).
+2. اختر **Code → Download ZIP** لتنزيل المشروع.
+3. فك ضغط ملف المشروع الرئيسي بالكامل في مجلد عادي.
+4. افتح المجلد المستخرج.
+5. شغّل `ReKit-GUI.exe`.
+6. ستفتح الواجهة في المتصفح على عنوان محلي يبدأ بـ `http://127.0.0.1:`.
 
-If Windows displays a security warning, verify that the executable came from the expected project source before deciding whether to run it.
+لا تشغّل `ReKit-GUI.exe` من داخل ملف ZIP.
 
-## Portable Python runtime
+## بيئة Python المحمولة
 
-The `_python/` directory contains the bundled Python runtime and its required support files. Keep this directory and its contents together.
+يحتوي مجلد `_python/` على مفسّر Python والمكتبات والملفات الثنائية التي يحتاجها التشغيل.
 
-**Do not extract `_python/python312.zip`.** The adjacent `python312._pth` configuration lists `python312.zip` as a Python import path, allowing the interpreter to read the standard-library modules directly from that archive.
+**لا تفك ضغط `_python/python312.zip`.** ملف الإعدادات `python312._pth` يضيف هذا الملف مباشرة إلى مسارات Python، ولذلك يُقرأ وهو مضغوط.
 
-In other words:
+- فك ضغط أرشيف المشروع الرئيسي فقط.
+- اترك `python312.zip` كما هو.
+- لا تحذف `python.exe` أو `python312.dll` أو ملفات `.pyd` أو مكتبات DLL المرفقة.
+- لا تفصل ملفات مجلد `_python` عن بعضها.
 
-- Extract the **main project ZIP** once.
-- Leave `_python/python312.zip` compressed.
-- Do not delete `python.exe`, `python312.dll`, `.pyd` files, or the other runtime support files.
-- Do not run the application from inside the main ZIP archive.
+## تجهيز أدوات Android
 
-## Android tool setup
-
-Some Android analysis operations require an additional toolchain. Use the **«تجهيز الأدوات»** tab in the application to download and prepare the supported components, including:
+تحتاج عمليات بناء APK إلى أدوات إضافية. يوفر تبويب **«تجهيز الأدوات»** مسارًا لتنزيل وتجهيز المكونات الأساسية، ومنها:
 
 - Java JDK 17.
 - Apktool.
 - Android SDK Build-Tools 35.0.0.
 
-The application stores the prepared toolchain under `_runtime/` in its working directory. The initial setup requires an internet connection; downloaded components can be reused on later runs.
+يحفظ البرنامج هذه الأدوات تحت `_runtime/` داخل مجلد العمل. يلزم اتصال بالإنترنت عند التجهيز الأول، ويمكن إعادة استخدام الملفات المنزلة في التشغيلات التالية.
 
-Windows PE inspection does not require this Android toolchain.
+قد تحتاج بعض مكونات فحص وقت التشغيل إلى أدوات إضافية مثل Frida أو mitmproxy بحسب نوع الاختبار والبيئة.
 
-## Repository structure
+## هيكل المشروع
 
 ```text
 ReKit.GUI/
-├── ReKit-GUI.exe          # Packaged desktop launcher
-├── app.py                 # Local application server and task handling
-├── ui.html                # Arabic RTL user interface
-├── icon.ico               # Application icon
-├── _python/               # Portable Python runtime
-│   ├── python.exe
-│   ├── python312.dll
-│   ├── python312._pth
-│   └── python312.zip
-├── pefile.py              # PE parsing dependency
-├── ordlookup/             # Supporting definitions
+├── README.md
+├── README-ar.txt
+├── ReKit-GUI.exe
+├── app.py
+├── ui.html
+├── icon.ico
+├── _python/              # Python runtime and support libraries
+├── pefile.py             # PE parsing module
+├── ordlookup/            # Supporting definitions
 └── rekit/
-    ├── core/              # APK, PE, rules, and report modules
-    ├── hooks/             # Runtime inspection components
-    ├── mitm/              # Network inspection components
-    └── bin/               # Bundled supporting tools
+    ├── core/             # APK, Smali, PE, rules, and report engines
+    ├── hooks/            # Runtime inspection scripts
+    ├── mitm/             # Network inspection component
+    ├── bin/              # Bundled tools, including Apktool
+    ├── install.ps1
+    └── install.sh
 ```
 
-Runtime-generated directories and files may include:
+## الملفات والنتائج
 
-- `_runtime/` — downloaded supporting tools.
-- `work/` — temporary work and output files.
-- `rekit-gui.log` — application diagnostic log.
+قد ينشئ البرنامج أثناء التشغيل:
 
-## Local data and privacy
+- `_runtime/`: أدوات Android التي يتم تنزيلها.
+- `work/`: ملفات العمل المؤقتة والملفات الناتجة.
+- `rekit-gui.log`: سجل تشغيل الواجهة والأخطاء.
+- تقارير HTML وملفات APK الناتجة في المسارات التي يحددها التطبيق أو المستخدم.
 
-- The GUI service binds to `127.0.0.1` (loopback) rather than a public network interface by default.
-- Selected samples are processed by the local application.
-- Downloading the Android toolchain contacts the respective tool providers.
-- Reports and logs may contain filenames, local paths, package metadata, or extracted strings. Review them before sharing.
+راجع التقارير والسجلات قبل مشاركتها؛ فقد تتضمن مسارات محلية أو أسماء حزم أو سلاسل مستخرجة من الملفات التي تم فحصها.
 
-## Limitations
+## القيود المعروفة
 
-- Rule-based results are heuristic; false positives and missed detections are possible.
-- Packed, encrypted, obfuscated, or otherwise protected files may not expose all relevant information to static inspection.
-- Android operations that depend on external tools are unavailable until those tools are installed.
-- A successful analysis does not prove that a file is safe. An empty finding list does not prove that a file has no security issues.
-- Use dedicated testing environments and obtain authorization before examining third-party software.
+- نتائج الكشف مبنية على قواعد وتوقيعات، وقد تنتج نتائج إيجابية أو سلبية غير دقيقة.
+- الحمايات المتقدمة والتغليف والتشفير والتشويش قد تمنع التحليل الساكن الكامل.
+- إعادة بناء APK قد تتطلب إعدادات وأدوات متوافقة مع التطبيق المستهدف.
+- توقيع APK الناتج لا يكون توقيع المطور الأصلي؛ وقد لا يقبل التطبيق تحديثًا فوق النسخة الأصلية.
+- سكربتات Frida ومكوّن mitmproxy تحتاج إلى بيئة منفصلة وإعداد مناسب، ولا تعمل تلقائيًا مع جميع البرامج.
+- فحص ملف لا يثبت أنه آمن، وعدم ظهور نتائج لا يثبت خلوه من الحماية أو المخاطر.
 
-## Screenshots
+## لقطات الشاشة
 
-No verified application screenshots are currently included in this repository. Actual screenshots from the running v1.1 interface can be added under `docs/screenshots/`. This section intentionally avoids using mockups or unrelated images as though they were real application captures.
+لا يحتوي المستودع حاليًا على لقطات شاشة مؤكدة من التطبيق. يمكن إضافة صور حقيقية من الإصدار العامل داخل:
 
-## Contributing and support
+```text
+docs/screenshots/
+```
 
-To report a problem or propose an improvement:
+لن تُستخدم صور تجريبية أو واجهات تخيلية على أنها لقطات من البرنامج.
 
-1. Open the repository's [Issues](https://github.com/Ibrahim35pe/ReKit.GUI/issues).
-2. Include the ReKit version and Windows version.
-3. Describe the steps needed to reproduce the issue.
-4. Attach relevant logs after removing private paths, credentials, and other sensitive information.
+## التراخيص
 
-## License
+توجد داخل المستودع مكونات خارجية لها تراخيصها الخاصة، مثل Python وpefile وأدوات أخرى. يجب الحفاظ على إشعارات وتراخيص كل مكوّن وفق شروط توزيعه.
 
-A top-level project license is not currently present in the repository. Licenses bundled with third-party dependencies apply to those components and do not automatically define the license for the whole ReKit GUI project. A separate project-level license should be added before redistribution terms are stated.
+لا يوجد حاليًا ملف ترخيص في جذر المستودع يحدد ترخيص كود ReKit الأصلي. لذلك لا يفترض هذا المستودع أن كود المشروع كله مرخص تلقائيًا بنفس ترخيص إحدى المكتبات المرفقة. يجب تحديد وإضافة ترخيص مستقل للمشروع بعد التأكد من حقوق جميع الملفات والمكونات.
+
+## المساهمة والإبلاغ عن المشكلات
+
+لإبلاغ المطورين عن مشكلة، افتح [GitHub Issues](https://github.com/Ibrahim35pe/ReKit.GUI) واذكر:
+
+- إصدار ReKit ونظام Windows.
+- نوع الملف الذي كنت تفحصه (من دون مشاركة ملف لا تملك حق نشره).
+- خطوات إعادة ظهور المشكلة ورسالة الخطأ.
+- سجل منقح بعد إزالة المسارات الخاصة وأي بيانات حساسة.
 
 ---
 
-## النسخة العربية
+## English summary
 
-**ReKit GUI** تطبيق مكتبي بواجهة عربية من اليمين إلى اليسار لفحص وتحليل ملفات Android APK وملفات Windows التنفيذية من خلال واجهة رسومية محلية تُفتح في المتصفح.
+ReKit GUI is a Windows desktop reverse-engineering and application inspection tool with an Arabic RTL interface. It analyzes Android APK packages and Windows PE executables (EXE/DLL). Its modules include APK/Manifest/Smali inspection, rule-based detection of application gate and authentication-related methods, PE metadata and section analysis, string extraction, HTML reporting, selected file modification and APK rebuild/signing workflows, Frida-based runtime inspection scripts, memory extraction components, and a mitmproxy-based network inspection component.
 
-### أهم المميزات
+The Android label refers to the **APK files ReKit can inspect**; this repository does not contain a native Android APK build of ReKit itself.
 
-- فحص معلومات حزم APK وملف Android Manifest.
-- استعراض بيانات ملفات Windows PE مثل المعمارية والأقسام وImports.
-- حساب بصمة SHA-256 وتحليل مؤشرات إنتروبيا الأقسام.
-- استخراج السلاسل النصية وإنشاء تقارير HTML عربية.
-- بيئة Python 3.12 محمولة مرفقة بالمشروع.
-- تجهيز أدوات Android من داخل الواجهة عند الحاجة.
+Use the software only for applications and systems you own or are explicitly authorized to test.
 
-### التشغيل
-
-1. نزّل المشروع من GitHub باستخدام **Code → Download ZIP**.
-2. فك ضغط ملف المشروع الرئيسي كاملًا.
-3. افتح مجلد المشروع وشغّل `ReKit-GUI.exe`.
-4. ستُفتح الواجهة في المتصفح على عنوان محلي يبدأ بـ `127.0.0.1`.
-
-**تنبيه مهم:** لا تفك ضغط الملف الداخلي `_python/python312.zip`. إعدادات Python المرفقة تجعله مسارًا مباشرًا للمكتبات. اترك مجلد `_python` وملفاته كما هي.
-
-استخدم البرنامج فقط لفحص البرامج والملفات التي تملكها أو لديك تصريح صريح بتحليلها. لا تستخدمه لتعطيل التراخيص أو الاشتراكات أو تسجيل الدخول أو تجاوز ضوابط الحماية.
-
-**المستودع:** [Ibrahim35pe/ReKit.GUI](https://github.com/Ibrahim35pe/ReKit.GUI)
+**Repository:** [Ibrahim35pe/ReKit.GUI](https://github.com/Ibrahim35pe/ReKit.GUI)
